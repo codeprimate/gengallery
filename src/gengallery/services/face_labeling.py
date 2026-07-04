@@ -87,11 +87,14 @@ class IdentityEntry:
     """One named identity with its positive and negative exemplar lists."""
 
     display_name: str
+    bio: str | None = None
     positives: list[FaceRef] = field(default_factory=list)
     negatives: list[FaceRef] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"display_name": self.display_name}
+        if self.bio:
+            d["bio"] = self.bio
         d["positives"] = [r.to_dict() for r in self.positives]
         if self.negatives:
             d["negatives"] = [r.to_dict() for r in self.negatives]
@@ -99,8 +102,11 @@ class IdentityEntry:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> IdentityEntry:
+        bio_raw = d.get("bio")
+        bio = str(bio_raw).strip() if bio_raw else None
         return cls(
             display_name=str(d.get("display_name", "")),
+            bio=bio or None,
             positives=[FaceRef.from_dict(r) for r in d.get("positives", [])],
             negatives=[FaceRef.from_dict(r) for r in d.get("negatives", [])],
         )

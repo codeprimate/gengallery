@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }} - {{ site_name }}</title>
+    <link href="{{ base_path }}/css/tailwind.css" rel="stylesheet">
+    <link href="{{ base_path }}/css/site.css" rel="stylesheet">
+    <link rel="icon" type="image/x-icon" href="{{ base_path }}/favicon.ico">
+    <meta name="robots" content="noindex, nofollow">
+</head>
+<body class="bg-gray-100">
+    {% include 'site_header.html.jinja' %}
+
+    <main class="container mx-auto px-4 py-8">
+        <nav class="mb-4">
+            <a href="{{ base_path + '/' if base_path else '/' }}" class="text-blue-500 hover:underline">&larr; Back to Home</a>
+        </nav>
+
+        <h2 class="text-2xl font-bold mb-6 text-gray-800">{{ page_title }}</h2>
+
+        <div class="people-index-grid">
+            {% for identity in identities %}
+            <a href="{{ base_path }}/{{ identity.page_hash }}.html" class="people-index-card">
+                {% if identity.avatar_public_path %}
+                <img class="people-index-card__avatar" src="{{ base_path }}/{{ identity.avatar_public_path }}" alt="{{ identity.display_name }}">
+                {% else %}
+                <div class="people-index-card__avatar people-avatar--placeholder" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                </div>
+                {% endif %}
+                <h3 class="people-index-card__name">{{ identity.display_name }}</h3>
+                <p class="people-index-card__stats">
+                    {{ identity.stats.photo_count }} photo{% if identity.stats.photo_count != 1 %}s{% endif %}
+                    · {{ identity.stats.gallery_count }} galler{% if identity.stats.gallery_count != 1 %}ies{% else %}y{% endif %}
+                </p>
+            </a>
+            {% endfor %}
+        </div>
+    </main>
+
+    <footer class="bg-white shadow-md mt-12">
+        <div class="container mx-auto px-4 py-6 text-center text-gray-600">
+            &copy; {{ current_year }} {{ author }}. All rights reserved.
+        </div>
+    </footer>
+</body>
+</html>

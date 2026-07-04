@@ -20,6 +20,13 @@ aws:
     bucket_name: XXX
   cloudfront:
     distribution_id: XXX
+# Optional: dedicated person gallery pages (requires face pipeline). Default off.
+# people_galleries:
+#   enabled: false
+#   password: null
+#   whitelist: []
+#   blacklist: []
+#   nav_label: "People"
 ssh:
   user: "admin"
   host: "gallery.example.com"

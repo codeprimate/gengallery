@@ -21,6 +21,10 @@ CMD_FACES_RECLUSTER = "recluster"
 CMD_FACES_PROPAGATE = "propagate"
 CMD_FACES_LIST_UNNAMED = "list-unnamed"
 
+CMD_PEOPLE = "people"
+CMD_PEOPLE_LIST = "list"
+CMD_PEOPLE_PREVIEW = "preview"
+
 # Push provider identifiers (extensible; only ssh is registered in this release)
 PUSH_PROVIDER_SSH = "ssh"
 
@@ -103,3 +107,27 @@ FACE_PROVENANCE_NEGATIVE_BLOCKED = "negative_blocked"
 FACE_PROVENANCE_PROPAGATED = "propagated"
 FACE_PROVENANCE_CLUSTER = "cluster"
 FACE_PROVENANCE_UNASSIGNED = "unassigned"
+
+# People galleries feature
+PEOPLE_INDEX_HASH_TAG = "people:index"
+PEOPLE_INDEX_LOGIN_ID = "people:index"
+PEOPLE_AVATARS_PUBLIC_DIR = "people/avatars"
+PEOPLE_LOGIN_PUBLIC_DIR = "people"
+PEOPLE_BIO_MAX_LENGTH = 2000
+PEOPLE_GALLERIES_DEFAULT_NAV_LABEL = "People"
+PEOPLE_GALLERIES_MANIFEST_REL_PATH = "metadata/people_galleries.json"
+PEOPLE_AVATAR_MAX_DIMENSION_PX = 256
+PEOPLE_TAG_HASH_LENGTH = 12
+
+CONFIG_PEOPLE_GALLERIES_SECTION = "people_galleries"
+CONFIG_PEOPLE_GALLERIES_ENABLED = "enabled"
+CONFIG_PEOPLE_GALLERIES_PASSWORD = "password"
+CONFIG_PEOPLE_GALLERIES_WHITELIST = "whitelist"
+CONFIG_PEOPLE_GALLERIES_BLACKLIST = "blacklist"
+CONFIG_PEOPLE_GALLERIES_NAV_LABEL = "nav_label"
+
+OMIT_FEATURE_DISABLED = "feature_disabled"
+OMIT_UNNAMED = "unnamed"
+OMIT_BLACKLISTED = "blacklisted"
+OMIT_NOT_WHITELISTED = "not_whitelisted"
+OMIT_NO_PUBLIC_PHOTOS = "no_public_photos"

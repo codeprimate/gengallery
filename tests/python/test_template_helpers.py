@@ -83,3 +83,38 @@ def test_gallery_person_slugs_rolls_up_gallery_metadata() -> None:
         "videos": [],
     }
     assert gallery_person_slugs(gallery) == ["alice", "bob"]
+
+
+def test_people_template_globals_when_enabled() -> None:
+    from gengallery.services.people_galleries import PeopleContext, person_page_hash
+    from gengallery.services.template_helpers import build_template_globals
+
+    ctx = PeopleContext(
+        enabled=True,
+        published_slugs=frozenset({"alice"}),
+        nav_label="People",
+        index_hash="abc123",
+        password_set=False,
+    )
+    globals_map = build_template_globals({}, "person:", ctx)
+    assert globals_map["people_galleries_enabled"]() is True
+    assert globals_map["identity_published"]("alice") is True
+    assert globals_map["identity_published"]("bob") is False
+    assert globals_map["person_page_href"]("alice") == person_page_hash("alice")
+    assert globals_map["people_index_href"]() == "abc123"
+    assert globals_map["people_index_exists"]() is True
+
+
+def test_people_index_href_uses_login_path_when_password_set() -> None:
+    from gengallery.services.people_galleries import PeopleContext
+    from gengallery.services.template_helpers import build_template_globals
+
+    ctx = PeopleContext(
+        enabled=True,
+        published_slugs=frozenset({"alice"}),
+        nav_label="People",
+        index_hash="abc123",
+        password_set=True,
+    )
+    globals_map = build_template_globals({}, "person:", ctx)
+    assert globals_map["people_index_href"]() == "people/index"

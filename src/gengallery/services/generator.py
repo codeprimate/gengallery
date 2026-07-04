@@ -1,27 +1,46 @@
 #!/usr/bin/env python
 
-import os
-import json
-import yaml
-import shutil
-import time
-from jinja2 import Environment, FileSystemLoader
-from datetime import datetime
-import markdown
-import subprocess
 import hashlib
+import json
+import os
+import shutil
+import subprocess
+import time
+from datetime import datetime
+from pathlib import Path
+
+import markdown
+import yaml
+from jinja2 import Environment, FileSystemLoader
 from rich.console import Console
 
-from gengallery.services.pipeline_types import OutputPath, SiteBuildResult
-from gengallery.services.template_helpers import (
-    build_template_globals,
-    load_identity_display_names,
+from gengallery.constants import FACE_DEFAULT_AUTO_TAG_PREFIX, PUBLIC_HTML_SEGMENT
+from gengallery.services.face_labeling import load_identities
+from gengallery.services.people_galleries import (
+    PeopleContext,
+    build_people_context,
+    cleanup_people_artifacts,
+    cleanup_stale_people_pages,
+    collect_stale_page_hashes,
+    derive_people_index_storage_token_hash_hex,
+    export_avatar,
+    parse_people_galleries_config,
+    people_index_page_hash,
+    read_prior_manifest,
+    resolve_cover_crop_path,
+    resolve_published_identities,
+    write_people_galleries_manifest,
 )
-from gengallery.constants import FACE_DEFAULT_AUTO_TAG_PREFIX
+from gengallery.services.pipeline_types import OutputPath, SiteBuildResult
 from gengallery.services.site_htpasswd import (
     SITE_HTPASSWD_FILENAME,
     SiteHtpasswdError,
     write_site_htpasswd_from_config,
+)
+from gengallery.services.template_helpers import (
+    build_template_globals,
+    is_person_auto_tag,
+    load_identity_display_names,
 )
 from gengallery.services.urls import base_path_from_config, normalize_base_path
 
@@ -56,7 +75,7 @@ def neighbors_in_timeline(timeline: list, item_id: str) -> tuple:
 
 def load_config():
     """Load and parse the YAML configuration file."""
-    with open('config.yaml', 'r') as f:
+    with open('config.yaml') as f:
         data = yaml.safe_load(f)
     data["base_path"] = normalize_base_path(data.get("base_path"))
     return data
@@ -64,7 +83,7 @@ def load_config():
 def load_galleries_data(output_path):
     """Load the galleries metadata from JSON."""
     galleries_json_path = os.path.join(output_path, 'metadata', 'galleries.json')
-    with open(galleries_json_path, 'r') as f:
+    with open(galleries_json_path) as f:
         return json.load(f)
 
 def markdown_filter(text):
@@ -86,19 +105,26 @@ def generate_tag_hash(tag):
     return hashlib.sha256(tag.encode()).hexdigest()[:12]
 
 
-def create_jinja_environment(config: dict | None = None) -> Environment:
+def create_jinja_environment(
+    config: dict | None = None,
+    people_context: PeopleContext | None = None,
+) -> Environment:
     """Create a Jinja environment with shared template globals."""
     env = Environment(loader=FileSystemLoader('templates'))
     env.filters['markdown'] = markdown_filter
     face_cfg = (config or {}).get("faces", {})
     auto_tag_prefix = face_cfg.get("auto_tag_prefix", FACE_DEFAULT_AUTO_TAG_PREFIX)
     display_names = load_identity_display_names()
-    env.globals.update(build_template_globals(display_names, auto_tag_prefix))
+    env.globals.update(
+        build_template_globals(display_names, auto_tag_prefix, people_context)
+    )
     env.globals["generate_tag_hash"] = generate_tag_hash
     env.globals["base_path"] = base_path_from_config(config)
     return env
 
-def generate_gallery_listing_pages(config, galleries_data, output_path, env) -> dict[str, int]:
+def generate_gallery_listing_pages(
+    config, galleries_data, output_path, env, people_cfg=None
+) -> dict[str, int]:
     """
     Generate HTML pages for gallery listings, grouped by tags.
 
@@ -128,7 +154,14 @@ def generate_gallery_listing_pages(config, galleries_data, output_path, env) -> 
                 tag_galleries[tag] = []
             tag_galleries[tag].append(gallery)
 
+    if people_cfg is None:
+        people_cfg = parse_people_galleries_config(config)
+    auto_tag_prefix = people_cfg.auto_tag_prefix
+
     for tag, galleries in tag_galleries.items():
+        if people_cfg.enabled and is_person_auto_tag(tag, auto_tag_prefix):
+            continue
+
         context = {
             'site_name': config['site_name'],
             'author': config['author'],
@@ -154,6 +187,97 @@ def generate_gallery_listing_pages(config, galleries_data, output_path, env) -> 
             shutil.copy2(output_file, index_file)
 
     return {tag: len(gals) for tag, gals in tag_galleries.items()}
+
+
+def _people_site_base_context(config: dict, galleries_data: dict) -> dict:
+    return {
+        'site_name': config['site_name'],
+        'author': config['author'],
+        'current_year': datetime.now().year,
+        'last_updated': galleries_data.get('last_updated', ''),
+    }
+
+
+def generate_people_site(
+    config: dict,
+    galleries_data: dict,
+    store,
+    output_path: str,
+    env: Environment,
+    published,
+    omitted,
+    people_cfg,
+    source_path: str,
+) -> None:
+    """Generate person gallery pages, people index, avatars, and cleanup stale pages."""
+    if not people_cfg.enabled:
+        cleanup_people_artifacts(output_path, people_cfg, store)
+        return
+
+    prior = read_prior_manifest(output_path)
+    base_context = _people_site_base_context(config, galleries_data)
+    public_html = os.path.join(output_path, PUBLIC_HTML_SEGMENT)
+
+    for identity in published:
+        entry = store.identities.get(identity.slug)
+        avatar_url = None
+        if entry:
+            crop = resolve_cover_crop_path(entry, source_path)
+            if crop is not None:
+                rel = export_avatar(identity.slug, crop, output_path)
+                avatar_url = f"/{rel}" if rel else None
+
+        person_context = {
+            **base_context,
+            'identity': identity,
+            'display_name': identity.display_name,
+            'bio': identity.bio,
+            'stats': identity.stats,
+            'photo_groups': identity.photo_groups,
+            'avatar_url': avatar_url,
+            'page_title': identity.display_name,
+        }
+        template = env.get_template('person.html.jinja')
+        rendered = template.render(person_context)
+        page_path = os.path.join(public_html, f'{identity.page_hash}.html')
+        os.makedirs(os.path.dirname(page_path), exist_ok=True)
+        with open(page_path, 'w') as fh:
+            fh.write(rendered)
+
+    if published:
+        index_hash = people_index_page_hash()
+        index_cards = sorted(published, key=lambda p: p.display_name.lower())
+        index_context = {
+            **base_context,
+            'identities': index_cards,
+            'page_title': people_cfg.nav_label,
+        }
+        index_template = env.get_template('people_index.html.jinja')
+        index_html = index_template.render(index_context)
+        index_path = os.path.join(public_html, f'{index_hash}.html')
+        with open(index_path, 'w') as fh:
+            fh.write(index_html)
+
+        if people_cfg.password:
+            token_hash = derive_people_index_storage_token_hash_hex(people_cfg.password)
+            login_context = {
+                **base_context,
+                'page_title': people_cfg.nav_label,
+                'storage_token_hash_hex': token_hash,
+                'protected_index_page': f'../{index_hash}.html',
+            }
+            login_template = env.get_template('people_login.html.jinja')
+            login_html = login_template.render(login_context)
+            login_dir = os.path.join(public_html, 'people')
+            os.makedirs(login_dir, exist_ok=True)
+            login_path = os.path.join(login_dir, 'index.html')
+            with open(login_path, 'w') as fh:
+                fh.write(login_html)
+
+    write_people_galleries_manifest(output_path, people_cfg, published, omitted)
+    stale = collect_stale_page_hashes(prior, published, people_cfg, store)
+    cleanup_stale_people_pages(output_path, stale)
+
 
 def get_gallery_templates(env):
     """Get all templates needed for gallery generation."""
@@ -281,14 +405,19 @@ def generate_video_pages(templates, template_key, gallery, output_path, context)
             f.write(rendered_html)
 
 
-def generate_gallery_pages(config, galleries_data, output_path) -> list[dict]:
+def generate_gallery_pages(
+    config,
+    galleries_data,
+    output_path,
+    people_context: PeopleContext | None = None,
+) -> list[dict]:
     """
     Generate individual gallery and image pages.
 
     Returns:
         list of gallery summary dicts for each processed gallery.
     """
-    env = create_jinja_environment(config)
+    env = create_jinja_environment(config, people_context)
 
     templates = get_gallery_templates(env)
     gallery_summaries = []
@@ -356,9 +485,9 @@ def generate_gallery_pages(config, galleries_data, output_path) -> list[dict]:
 
     return gallery_summaries
 
-def generate_404_page(config, output_path):
+def generate_404_page(config, output_path, people_context: PeopleContext | None = None):
     """Generate the 404 error page."""
-    env = create_jinja_environment(config)
+    env = create_jinja_environment(config, people_context)
     template = env.get_template('404.html.jinja')
 
     context = {
@@ -428,13 +557,39 @@ def run() -> SiteBuildResult:
 
     cfg = load_config()
     galleries_data = load_galleries_data(cfg['output_path'])
+    store = load_identities(Path.cwd())
+    people_cfg = parse_people_galleries_config(cfg)
+    source_path = cfg.get('source_path', './galleries')
 
-    env = create_jinja_environment(cfg)
+    if people_cfg.enabled:
+        published, omitted = resolve_published_identities(
+            people_cfg, galleries_data, store, source_path
+        )
+    else:
+        published, omitted = [], []
 
-    tags = generate_gallery_listing_pages(cfg, galleries_data, cfg['output_path'], env)
-    gallery_summaries = generate_gallery_pages(cfg, galleries_data, cfg['output_path'])
+    people_context = build_people_context(people_cfg, published)
+    env = create_jinja_environment(cfg, people_context)
 
-    generate_404_page(cfg, cfg['output_path'])
+    tags = generate_gallery_listing_pages(
+        cfg, galleries_data, cfg['output_path'], env, people_cfg
+    )
+    generate_people_site(
+        cfg,
+        galleries_data,
+        store,
+        cfg['output_path'],
+        env,
+        published,
+        omitted,
+        people_cfg,
+        source_path,
+    )
+    gallery_summaries = generate_gallery_pages(
+        cfg, galleries_data, cfg['output_path'], people_context
+    )
+
+    generate_404_page(cfg, cfg['output_path'], people_context)
     assets_copied: list[str] = []
 
     try:

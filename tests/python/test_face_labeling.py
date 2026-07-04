@@ -78,6 +78,23 @@ def test_save_and_reload_round_trip(tmp_path: Path) -> None:
     assert len(loaded.identities["alice"].negatives) == 1
 
 
+def test_bio_round_trip(tmp_path: Path) -> None:
+    store = IdentityStore()
+    store.identities["alice"] = IdentityEntry(
+        display_name="Alice",
+        bio="Optional plain-text bio.",
+        positives=[],
+    )
+    save_identities(tmp_path, store)
+    loaded = load_identities(tmp_path)
+    assert loaded.identities["alice"].bio == "Optional plain-text bio."
+
+    assign_face(store, "alice", "20240101", "portrait.jpg", None)
+    save_identities(tmp_path, store)
+    reloaded = load_identities(tmp_path)
+    assert reloaded.identities["alice"].bio == "Optional plain-text bio."
+
+
 # ---------------------------------------------------------------------------
 # assign
 # ---------------------------------------------------------------------------

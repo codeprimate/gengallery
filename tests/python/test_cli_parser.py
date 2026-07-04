@@ -77,6 +77,21 @@ def test_faces_list_unnamed_yields_handler():
     assert args.include_singletons is True
 
 
+def test_people_list_yields_handler():
+    from gengallery.commands import people as cmd_people
+
+    args = parse_args(["people", "list"])
+    assert args.handler is cmd_people.run_list
+
+
+def test_people_preview_yields_handler():
+    from gengallery.commands import people as cmd_people
+
+    args = parse_args(["people", "preview", "alice"])
+    assert args.handler is cmd_people.run_preview
+    assert args.slug == "alice"
+
+
 def test_unknown_subcommand_exits_nonzero():
     parser = build_parser()
     with pytest.raises(SystemExit) as exc_info:

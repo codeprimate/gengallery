@@ -1,0 +1,17 @@
+<header class="bg-white shadow-md">
+    <div class="container mx-auto px-4 py-6 flex flex-wrap justify-between items-center gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-800">
+                <a href="{{ base_path + '/' if base_path else '/' }}">{{ site_name }}</a>
+            </h1>
+            <p class="text-gray-600">by {{ author }}</p>
+        </div>
+        {% if people_index_exists() %}
+        <nav>
+            <a href="{{ base_path }}/{{ people_index_href() }}.html" class="text-blue-500 hover:underline font-medium">
+                {{ people_nav_label() }}
+            </a>
+        </nav>
+        {% endif %}
+    </div>
+</header>

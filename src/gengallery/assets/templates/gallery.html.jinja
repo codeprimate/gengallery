@@ -13,14 +13,7 @@
 </head>
 
 <body class="bg-gray-100">
-    <header class="bg-white shadow-md">
-        <div class="container mx-auto px-4 py-6">
-            <h1 class="text-3xl font-bold text-gray-800">
-                <a href="{{ base_path + '/' if base_path else '/' }}">{{ site_name }}</a>
-            </h1>
-            <p class="text-gray-600">by {{ author }}</p>
-        </div>
-    </header>
+    {% include 'site_header.html.jinja' %}
 
     <main id="top" class="container mx-auto px-4 py-8">
         {% set gallery_videos = gallery.videos | default([]) %}

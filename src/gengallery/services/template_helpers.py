@@ -109,15 +109,65 @@ def is_person_auto_tag(tag: str, auto_tag_prefix: str = FACE_DEFAULT_AUTO_TAG_PR
 def build_template_globals(
     display_names: dict[str, str],
     auto_tag_prefix: str = FACE_DEFAULT_AUTO_TAG_PREFIX,
+    people_context=None,
 ) -> dict:
     """Return Jinja globals for gallery and image templates."""
+    from gengallery.services.people_galleries import (
+        PeopleContext,
+        person_page_hash,
+    )
+
+    if people_context is None:
+        people_context = PeopleContext(
+            enabled=False,
+            published_slugs=frozenset(),
+            nav_label="People",
+            index_hash="",
+            password_set=False,
+            auto_tag_prefix=auto_tag_prefix,
+        )
+
+    ctx = people_context
+
+    def people_galleries_enabled() -> bool:
+        return ctx.enabled
+
+    def identity_published(slug: str) -> bool:
+        return ctx.enabled and slug in ctx.published_slugs
+
+    def person_page_href(slug: str) -> str:
+        return person_page_hash(slug, ctx.auto_tag_prefix)
+
+    def people_index_href() -> str:
+        if ctx.enabled and ctx.password_set:
+            return "people/index"
+        return ctx.index_hash
+
+    def people_nav_label() -> str:
+        return ctx.nav_label
+
+    def people_index_exists() -> bool:
+        return ctx.enabled and bool(ctx.published_slugs)
+
+    def _person_slugs_for_item(item):
+        return person_slugs_for_media_item(item, auto_tag_prefix)
+
+    def _gallery_person_slugs_for(gallery):
+        return gallery_person_slugs(gallery, auto_tag_prefix)
+
     return {
         "is_named_identity": is_named_identity,
         "named_identity_slugs": named_identity_slugs,
         "named_identity_slugs_from_faces": named_identity_slugs_from_faces,
-        "person_slugs_for_media_item": lambda item: person_slugs_for_media_item(item, auto_tag_prefix),
-        "gallery_person_slugs": lambda gallery: gallery_person_slugs(gallery, auto_tag_prefix),
+        "person_slugs_for_media_item": _person_slugs_for_item,
+        "gallery_person_slugs": _gallery_person_slugs_for,
         "identity_display_name": lambda slug: identity_display_name(slug, display_names),
         "person_auto_tag": lambda slug: person_auto_tag(slug, auto_tag_prefix),
         "is_person_auto_tag": lambda tag: is_person_auto_tag(tag, auto_tag_prefix),
+        "people_galleries_enabled": people_galleries_enabled,
+        "identity_published": identity_published,
+        "person_page_href": person_page_href,
+        "people_index_href": people_index_href,
+        "people_nav_label": people_nav_label,
+        "people_index_exists": people_index_exists,
     }

@@ -207,7 +207,7 @@ See `docs/example_gallery/waves.yaml` for an example.
 
 ## Face Detection and Identity Labeling
 
-GenGallery detects faces during **`gengallery update`**, lets you name people from the CLI, and propagates those names across your photo library. There is no person-browse page in the site yet—the payoff today is automatic **`person:alice`** tags on image sidecars and local metadata you can search or build on later.
+GenGallery detects faces during **`gengallery update`**, lets you name people from the CLI, and propagates those names across your photo library. By default, labeled people appear as **person pills** on gallery and image pages. Optionally enable **[People galleries](#people-galleries)** to publish dedicated person pages and a people index.
 
 ### Before you start
 
@@ -463,6 +463,50 @@ If propagation is too aggressive, raise **`match_threshold`** (try `0.60`–`0.6
 
 Full design: [specs_faces.md](specs_faces.md).
 
+## People Galleries
+
+Optional **person-centric pages**: one gallery page per named identity, a people index, and cover avatars exported from face crops. **Disabled by default** (`people_galleries.enabled: false`).
+
+### Enable and configure
+
+Add to `config.yaml`:
+
+```yaml
+people_galleries:
+  enabled: true
+  password: null          # optional: password-gate the people index only
+  whitelist: []           # empty = all named identities (minus blacklist)
+  blacklist: []           # wins over whitelist
+  nav_label: "People"
+```
+
+Optional **`bio`** per identity in `galleries/identities.yaml` (plain text, shown on the person page).
+
+### Workflow
+
+1. Label faces: `gengallery faces assign alice …`
+2. Set `people_galleries.enabled: true` and adjust whitelist/blacklist
+3. `gengallery update` — generates person pages at the same hashed URLs as `person:alice` tag listings
+4. `gengallery people list` — verify who will be published before deploy
+5. `gengallery push ssh` — deploys `export/public_html` including avatars under `people/avatars/`
+
+### Filter rules
+
+- **Blacklist wins** over whitelist
+- **Empty whitelist** = all named identities eligible (except blacklist)
+- Identities with **zero public photos** (encrypted/unlisted galleries excluded) are omitted
+- **Anonymous** `id_unnamed_*` identities never get person pages
+
+### Password gate
+
+When `people_galleries.password` is set, the **people index** requires login (`people/index.html`). Individual person pages and person pills remain reachable without the index password.
+
+### Privacy note
+
+Enabling people galleries **deploys face-crop avatars** for published identities to `public_html/people/avatars/`. Face embeddings and detection JSON stay local under `galleries/_metadata/`.
+
+Full design: [specs_people_galleries.md](specs_people_galleries.md).
+
 ## Deployment
 
 ### SSH / rsync (supported CLI)
@@ -553,6 +597,7 @@ Security:
 - [Core gallery generator](specs.md)
 - [Encrypted galleries](specs_enc.md)
 - [Face detection and identity labeling](specs_faces.md)
+- [People galleries](specs_people_galleries.md)
 
 # Copyright
 

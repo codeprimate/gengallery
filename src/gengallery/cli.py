@@ -12,6 +12,7 @@ from rich.console import Console
 from gengallery import __version__
 from gengallery.commands import faces as cmd_faces
 from gengallery.commands import init as cmd_init
+from gengallery.commands import people as cmd_people
 from gengallery.commands import push as cmd_push
 from gengallery.commands import serve as cmd_serve
 from gengallery.commands import update as cmd_update
@@ -27,6 +28,9 @@ from gengallery.constants import (
     CMD_FACES_SHOW,
     CMD_FACES_UNASSIGN,
     CMD_INIT,
+    CMD_PEOPLE,
+    CMD_PEOPLE_LIST,
+    CMD_PEOPLE_PREVIEW,
     CMD_PUSH,
     CMD_PUSH_SSH,
     CMD_SERVE,
@@ -138,6 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
     ssh_parser.set_defaults(handler=cmd_push.run)
 
     _add_faces_parser(subparsers)
+    _add_people_parser(subparsers)
 
     return parser
 
@@ -280,6 +285,46 @@ def _add_faces_parser(subparsers: argparse._SubParsersAction) -> None:  # type: 
     list_unnamed_p.set_defaults(handler=cmd_faces.run_list_unnamed)
 
 
+def _add_people_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    """Register the 'people' command and its subcommands."""
+    _path_arg = dict(
+        dest="path",
+        nargs="?",
+        default=None,
+        metavar="PROJECT",
+        help="Project directory (default: current working directory).",
+    )
+
+    people_parser = subparsers.add_parser(
+        CMD_PEOPLE,
+        help="Inspect people gallery publish eligibility.",
+    )
+    people_subparsers = people_parser.add_subparsers(
+        dest="people_subcommand",
+        required=True,
+        metavar="SUBCOMMAND",
+    )
+
+    list_p = people_subparsers.add_parser(
+        CMD_PEOPLE_LIST,
+        help="List publish eligibility for all identities.",
+    )
+    list_p.add_argument(**_path_arg)
+    list_p.set_defaults(handler=cmd_people.run_list)
+
+    preview_p = people_subparsers.add_parser(
+        CMD_PEOPLE_PREVIEW,
+        help="Preview publish details for one identity.",
+    )
+    preview_p.add_argument(
+        "slug",
+        metavar="SLUG",
+        help="Identity slug to preview.",
+    )
+    preview_p.add_argument(**_path_arg)
+    preview_p.set_defaults(handler=cmd_people.run_preview)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return build_parser().parse_args(argv)
 
@@ -300,6 +345,10 @@ def dispatch(args: argparse.Namespace, *, cwd: Path | None = None) -> int:
         handler = args.handler
         return handler(project_root, args)
     if args.command == CMD_FACES:
+        validate_existing_project_for_update(project_root)
+        handler = args.handler
+        return handler(project_root, args)
+    if args.command == CMD_PEOPLE:
         validate_existing_project_for_update(project_root)
         handler = args.handler
         return handler(project_root, args)
