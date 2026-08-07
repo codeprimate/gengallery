@@ -19,6 +19,7 @@
 
         <h2 class="text-2xl font-bold mb-6 text-gray-800">{{ page_title }}</h2>
 
+        {% if identities %}
         <div class="people-index-grid">
             {% for identity in identities %}
             <a href="{{ base_path }}/{{ identity.page_hash }}.html" class="people-index-card">
@@ -40,6 +41,32 @@
             </a>
             {% endfor %}
         </div>
+        {% endif %}
+
+        {% if unidentified_identities %}
+        <h3 class="text-xl font-semibold mt-10 mb-4 text-gray-800">Unidentified</h3>
+        <div class="people-index-grid">
+            {% for identity in unidentified_identities %}
+            <a href="{{ base_path }}/{{ identity.page_hash }}.html" class="people-index-card">
+                {% if identity.avatar_public_path %}
+                <img class="people-index-card__avatar" src="{{ base_path }}/{{ identity.avatar_public_path }}" alt="{{ identity.display_name }}">
+                {% else %}
+                <div class="people-index-card__avatar people-avatar--placeholder" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                </div>
+                {% endif %}
+                <h3 class="people-index-card__name">{{ identity.display_name }}</h3>
+                <p class="people-index-card__stats">
+                    {{ identity.stats.photo_count }} photo{% if identity.stats.photo_count != 1 %}s{% endif %}
+                    · {{ identity.stats.gallery_count }} galler{% if identity.stats.gallery_count != 1 %}ies{% else %}y{% endif %}
+                </p>
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
     </main>
 
     <footer class="bg-white shadow-md mt-12">

@@ -27,8 +27,10 @@ from gengallery.services.people_galleries import (
     people_index_page_hash,
     resolve_cover_crop_path,
     resolve_published_identities,
+    resolve_unnamed_cover_crop_path,
     slugs_for_image,
     truncate_bio,
+    unidentified_display_name,
     write_people_galleries_manifest,
 )
 
@@ -82,6 +84,7 @@ def test_parse_people_galleries_config_defaults() -> None:
     assert cfg.password is None
     assert cfg.whitelist == ()
     assert cfg.blacklist == ()
+    assert cfg.include_unidentified is False
 
 
 def test_parse_people_galleries_config_full() -> None:
@@ -118,10 +121,95 @@ def test_slugs_for_image_provenance_and_tags() -> None:
         "faces": [
             {"identity_id": "alice", "provenance": "positive"},
             {"identity_id": "bob", "provenance": "cluster"},
+            {"identity_id": "id_unnamed_abcd1234", "provenance": "cluster"},
         ],
         "tags": ["person:carol", "vacation"],
     }
     assert slugs_for_image(item, "person:") == {"alice", "carol"}
+    assert slugs_for_image(item, "person:", include_unidentified=True) == {
+        "alice",
+        "carol",
+        "id_unnamed_abcd1234",
+    }
+
+
+def test_unidentified_display_name() -> None:
+    assert unidentified_display_name("id_unnamed_abcd1234") == "Unidentified abcd1234"
+
+
+def test_is_slug_filter_eligible_unidentified() -> None:
+    cfg = PeopleGalleriesConfig(enabled=True, include_unidentified=True)
+    assert is_slug_filter_eligible("id_unnamed_abcd1234", cfg)
+    cfg_off = PeopleGalleriesConfig(enabled=True, include_unidentified=False)
+    assert not is_slug_filter_eligible("id_unnamed_abcd1234", cfg_off)
+
+
+def _sample_unnamed_galleries_data() -> dict:
+    return {
+        "galleries": [
+            {
+                "id": "20240715",
+                "title": "Summer",
+                "date": "20240715",
+                "encrypted": False,
+                "unlisted": False,
+                "images": [
+                    {
+                        "id": "img001",
+                        "filename": "portrait.jpg",
+                        "exif": {"DateTimeOriginal": "2024:07:15 10:00:00"},
+                        "faces": [
+                            {
+                                "identity_id": "id_unnamed_abcd1234",
+                                "provenance": "cluster",
+                                "face_index": 0,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def test_resolve_published_identities_publishes_unnamed_when_enabled() -> None:
+    cfg = PeopleGalleriesConfig(enabled=True, include_unidentified=True)
+    store = IdentityStore()
+    published, omitted = resolve_published_identities(
+        cfg, _sample_unnamed_galleries_data(), store, "./galleries"
+    )
+    assert len(published) == 1
+    assert published[0].slug == "id_unnamed_abcd1234"
+    assert published[0].is_unidentified is True
+    assert published[0].display_name == "Unidentified abcd1234"
+    assert omitted == []
+
+
+def test_resolve_published_identities_skips_unnamed_by_default() -> None:
+    cfg = PeopleGalleriesConfig(enabled=True)
+    store = IdentityStore()
+    published, omitted = resolve_published_identities(
+        cfg, _sample_unnamed_galleries_data(), store, "./galleries"
+    )
+    assert published == []
+    assert omitted == []
+
+
+def test_resolve_unnamed_cover_crop_path(tmp_path: Path) -> None:
+    source = tmp_path / "galleries"
+    crop_dir = source / "_metadata" / "crops" / "20240715"
+    crop_dir.mkdir(parents=True)
+    crop_file = crop_dir / "portrait_0.jpg"
+    crop_file.write_bytes(b"\xff\xd8\xff")
+
+    cfg = PeopleGalleriesConfig(enabled=True, include_unidentified=True)
+    path = resolve_unnamed_cover_crop_path(
+        "id_unnamed_abcd1234",
+        _sample_unnamed_galleries_data(),
+        str(source),
+        cfg,
+    )
+    assert path == crop_file
 
 
 def test_collect_identity_photos_skips_encrypted_and_unlisted() -> None:

@@ -15,11 +15,14 @@ from PIL import Image
 from gengallery.constants import (
     CONFIG_PEOPLE_GALLERIES_BLACKLIST,
     CONFIG_PEOPLE_GALLERIES_ENABLED,
+    CONFIG_PEOPLE_GALLERIES_INCLUDE_UNIDENTIFIED,
     CONFIG_PEOPLE_GALLERIES_NAV_LABEL,
     CONFIG_PEOPLE_GALLERIES_PASSWORD,
     CONFIG_PEOPLE_GALLERIES_SECTION,
     CONFIG_PEOPLE_GALLERIES_WHITELIST,
+    FACE_ANONYMOUS_IDENTITY_PREFIX,
     FACE_DEFAULT_AUTO_TAG_PREFIX,
+    FACE_PROVENANCE_CLUSTER,
     FACE_PROVENANCE_POSITIVE,
     FACE_PROVENANCE_PROPAGATED,
     FACES_CROPS_DIR,
@@ -35,6 +38,7 @@ from gengallery.constants import (
     PEOPLE_BIO_MAX_LENGTH,
     PEOPLE_GALLERIES_DEFAULT_NAV_LABEL,
     PEOPLE_GALLERIES_MANIFEST_REL_PATH,
+    PEOPLE_UNIDENTIFIED_DISPLAY_PREFIX,
     PEOPLE_INDEX_HASH_TAG,
     PEOPLE_INDEX_LOGIN_ID,
     PEOPLE_LOGIN_PUBLIC_DIR,
@@ -64,6 +68,7 @@ class PeopleGalleriesConfig:
     blacklist: tuple[str, ...] = ()
     nav_label: str = PEOPLE_GALLERIES_DEFAULT_NAV_LABEL
     auto_tag_prefix: str = FACE_DEFAULT_AUTO_TAG_PREFIX
+    include_unidentified: bool = False
 
 
 @dataclass
@@ -102,6 +107,7 @@ class PublishedIdentity:
     photo_groups: list[GalleryPhotoGroup]
     avatar_public_path: str | None
     page_hash: str
+    is_unidentified: bool = False
 
 
 @dataclass
@@ -158,12 +164,15 @@ def parse_people_galleries_config(config: dict) -> PeopleGalleriesConfig:
             section.get(CONFIG_PEOPLE_GALLERIES_NAV_LABEL, PEOPLE_GALLERIES_DEFAULT_NAV_LABEL)
         ),
         auto_tag_prefix=str(auto_tag_prefix),
+        include_unidentified=bool(
+            section.get(CONFIG_PEOPLE_GALLERIES_INCLUDE_UNIDENTIFIED, False)
+        ),
     )
 
 
 def is_slug_filter_eligible(slug: str, cfg: PeopleGalleriesConfig) -> bool:
     """True when slug passes whitelist/blacklist rules (not photo check)."""
-    if not is_named_identity(slug):
+    if not is_named_identity(slug) and not cfg.include_unidentified:
         return False
     if slug in cfg.blacklist:
         return False
@@ -184,14 +193,28 @@ def _gallery_section_sort_key(gallery: dict) -> tuple:
     return (date_val, gallery_id)
 
 
-def slugs_for_image(item: dict, auto_tag_prefix: str) -> set[str]:
-    """Named identity slugs assigned to an image via faces or person:* tags."""
+def slugs_for_image(
+    item: dict,
+    auto_tag_prefix: str,
+    *,
+    include_unidentified: bool = False,
+) -> set[str]:
+    """Identity slugs assigned to an image via faces or person:* tags."""
     slugs: set[str] = set()
     for face in item.get("faces") or []:
         provenance = face.get("provenance")
         identity_id = face.get("identity_id")
+        if not identity_id:
+            continue
+        identity_id = str(identity_id)
         if provenance in _FACE_PROVENANCE_ELIGIBLE and is_named_identity(identity_id):
-            slugs.add(str(identity_id))
+            slugs.add(identity_id)
+        elif (
+            include_unidentified
+            and provenance == FACE_PROVENANCE_CLUSTER
+            and not is_named_identity(identity_id)
+        ):
+            slugs.add(identity_id)
     slugs.update(person_slugs_from_tags(item.get("tags"), auto_tag_prefix))
     return slugs
 
@@ -214,7 +237,11 @@ def collect_identity_photos(
         matched_images: list[dict] = []
 
         for image in gallery.get("images") or []:
-            if slug in slugs_for_image(image, cfg.auto_tag_prefix):
+            if slug in slugs_for_image(
+                image,
+                cfg.auto_tag_prefix,
+                include_unidentified=cfg.include_unidentified,
+            ):
                 matched_images.append(image)
 
         if not matched_images:
@@ -251,7 +278,15 @@ def compute_identity_stats(photo_groups: list[GalleryPhotoGroup]) -> IdentitySta
     )
 
 
+def unidentified_display_name(slug: str) -> str:
+    """Human-readable label for an anonymous cluster slug."""
+    suffix = str(slug).removeprefix(FACE_ANONYMOUS_IDENTITY_PREFIX)
+    return f"{PEOPLE_UNIDENTIFIED_DISPLAY_PREFIX} {suffix}"
+
+
 def _display_name_for_slug(slug: str, entry: IdentityEntry | None) -> str:
+    if not is_named_identity(slug):
+        return unidentified_display_name(slug)
     if entry and entry.display_name.strip():
         return entry.display_name.strip()
     return slug.replace("-", " ").title()
@@ -324,6 +359,40 @@ def resolve_cover_crop_path(
     return None
 
 
+def resolve_unnamed_cover_crop_path(
+    slug: str,
+    galleries_data: dict,
+    source_path: str,
+    cfg: PeopleGalleriesConfig,
+) -> Path | None:
+    """Return first available cluster face crop for an anonymous identity."""
+    for gallery in galleries_data.get("galleries") or []:
+        if gallery.get("encrypted") or gallery.get("unlisted"):
+            continue
+        gallery_id = gallery.get("id", "")
+        for image in gallery.get("images") or []:
+            if slug not in slugs_for_image(
+                image,
+                cfg.auto_tag_prefix,
+                include_unidentified=True,
+            ):
+                continue
+            for face in image.get("faces") or []:
+                if face.get("identity_id") != slug:
+                    continue
+                if face.get("provenance") != FACE_PROVENANCE_CLUSTER:
+                    continue
+                face_index = face.get("face_index")
+                if face_index is None:
+                    continue
+                filename = image.get("filename") or f"{image.get('id', '')}.jpg"
+                image_stem = Path(filename).stem
+                crop = _crop_path(source_path, gallery_id, image_stem, int(face_index))
+                if crop.is_file():
+                    return crop
+    return None
+
+
 def export_avatar(slug: str, crop_path: Path, output_path: str) -> str | None:
     """Copy and optionally resize crop to public_html/people/avatars/{slug}.jpg."""
     dest_dir = Path(output_path) / PUBLIC_HTML_SEGMENT / PEOPLE_AVATARS_PUBLIC_DIR
@@ -346,7 +415,7 @@ def _omit_reason_for_slug(
     cfg: PeopleGalleriesConfig,
     photo_groups: list[GalleryPhotoGroup],
 ) -> str | None:
-    if not is_named_identity(slug):
+    if not is_named_identity(slug) and not cfg.include_unidentified:
         return OMIT_UNNAMED
     if slug in cfg.blacklist:
         return OMIT_BLACKLISTED
@@ -379,10 +448,16 @@ def resolve_published_identities(
         if gallery.get("encrypted") or gallery.get("unlisted"):
             continue
         for image in gallery.get("images") or []:
-            candidate_slugs.update(slugs_for_image(image, cfg.auto_tag_prefix))
+            candidate_slugs.update(
+                slugs_for_image(
+                    image,
+                    cfg.auto_tag_prefix,
+                    include_unidentified=cfg.include_unidentified,
+                )
+            )
 
     for slug in sorted(candidate_slugs):
-        if not is_named_identity(slug):
+        if not is_named_identity(slug) and not cfg.include_unidentified:
             continue
 
         entry = store.identities.get(slug)
@@ -397,10 +472,13 @@ def resolve_published_identities(
         bio = truncate_bio(entry.bio if entry else None)
 
         avatar_path: str | None = None
+        crop: Path | None = None
         if entry:
             crop = resolve_cover_crop_path(entry, source_path)
-            if crop is not None:
-                avatar_path = f"{PEOPLE_AVATARS_PUBLIC_DIR}/{slug}.jpg"
+        elif not is_named_identity(slug):
+            crop = resolve_unnamed_cover_crop_path(slug, galleries_data, source_path, cfg)
+        if crop is not None:
+            avatar_path = f"{PEOPLE_AVATARS_PUBLIC_DIR}/{slug}.jpg"
 
         published.append(
             PublishedIdentity(
@@ -411,6 +489,7 @@ def resolve_published_identities(
                 photo_groups=photo_groups,
                 avatar_public_path=avatar_path,
                 page_hash=person_page_hash(slug, cfg.auto_tag_prefix),
+                is_unidentified=not is_named_identity(slug),
             )
         )
 

@@ -27,6 +27,7 @@ aws:
 #   whitelist: []
 #   blacklist: []
 #   nav_label: "People"
+#   include_unidentified: false   # publish id_unnamed_* cluster pages (identification aid)
 ssh:
   user: "admin"
   host: "gallery.example.com"

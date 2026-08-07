@@ -478,6 +478,7 @@ people_galleries:
   whitelist: []           # empty = all named identities (minus blacklist)
   blacklist: []           # wins over whitelist
   nav_label: "People"
+  include_unidentified: false   # publish id_unnamed_* cluster pages (identification aid)
 ```
 
 Optional **`bio`** per identity in `galleries/identities.yaml` (plain text, shown on the person page).
@@ -495,7 +496,8 @@ Optional **`bio`** per identity in `galleries/identities.yaml` (plain text, show
 - **Blacklist wins** over whitelist
 - **Empty whitelist** = all named identities eligible (except blacklist)
 - Identities with **zero public photos** (encrypted/unlisted galleries excluded) are omitted
-- **Anonymous** `id_unnamed_*` identities never get person pages
+- **Anonymous** `id_unnamed_*` identities never get person pages unless `include_unidentified: true`
+- With `include_unidentified: true`, anonymous clusters appear in an **Unidentified** section on the people index (no person pills on gallery pages)
 
 ### Password gate
 

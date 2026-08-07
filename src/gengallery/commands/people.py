@@ -16,9 +16,12 @@ from gengallery.pathing import load_project_config
 from gengallery.services.face_labeling import load_identities
 from gengallery.services.people_galleries import (
     collect_identity_photos,
+    is_named_identity,
     parse_people_galleries_config,
     resolve_cover_crop_path,
     resolve_published_identities,
+    slugs_for_image,
+    unidentified_display_name,
 )
 
 _CONSOLE = Console()
@@ -54,6 +57,19 @@ def run_list(project_root: Path, args: argparse.Namespace) -> int:
         published_set = _published_slugs(published)
         omit_by_slug = {o.slug: o.reason for o in omitted}
 
+        all_slugs = sorted(set(store.identities.keys()) | set(omit_by_slug.keys()))
+        if people_cfg.include_unidentified:
+            for gallery in galleries_data.get("galleries") or []:
+                for image in gallery.get("images") or []:
+                    for slug in slugs_for_image(
+                        image,
+                        people_cfg.auto_tag_prefix,
+                        include_unidentified=True,
+                    ):
+                        if not is_named_identity(slug):
+                            all_slugs.append(slug)
+            all_slugs = sorted(set(all_slugs))
+
         table = Table(title="People gallery publish status")
         table.add_column("Slug")
         table.add_column("Display name")
@@ -62,12 +78,18 @@ def run_list(project_root: Path, args: argparse.Namespace) -> int:
         table.add_column("Published")
         table.add_column("Omit reason")
 
-        all_slugs = sorted(set(store.identities.keys()) | set(omit_by_slug.keys()))
         for slug in all_slugs:
-            if not slug or slug.startswith("id_unnamed_"):
+            if not slug:
+                continue
+            if not is_named_identity(slug) and not people_cfg.include_unidentified:
                 continue
             entry = store.identities.get(slug)
-            display_name = entry.display_name if entry else slug.replace("-", " ").title()
+            if entry:
+                display_name = entry.display_name
+            elif not is_named_identity(slug):
+                display_name = unidentified_display_name(slug)
+            else:
+                display_name = slug.replace("-", " ").title()
             groups = collect_identity_photos(slug, galleries_data, people_cfg)
             photo_count = sum(len(g.images) for g in groups)
             gallery_count = len(groups)

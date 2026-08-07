@@ -37,6 +37,9 @@
                 </div>
                 <div class="flex-grow">
                     <h1 class="text-3xl font-bold text-gray-800">{{ display_name }}</h1>
+                    {% if identity.is_unidentified %}
+                    <p class="mt-1 text-sm text-gray-500 font-mono">{{ identity.slug }}</p>
+                    {% endif %}
                     {% if bio %}
                     <div class="mt-4 text-gray-600 markdown-content">{{ bio | markdown | safe }}</div>
                     {% endif %}

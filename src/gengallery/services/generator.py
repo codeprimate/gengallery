@@ -29,6 +29,7 @@ from gengallery.services.people_galleries import (
     read_prior_manifest,
     resolve_cover_crop_path,
     resolve_published_identities,
+    resolve_unnamed_cover_crop_path,
     write_people_galleries_manifest,
 )
 from gengallery.services.pipeline_types import OutputPath, SiteBuildResult
@@ -221,11 +222,16 @@ def generate_people_site(
     for identity in published:
         entry = store.identities.get(identity.slug)
         avatar_url = None
+        crop = None
         if entry:
             crop = resolve_cover_crop_path(entry, source_path)
-            if crop is not None:
-                rel = export_avatar(identity.slug, crop, output_path)
-                avatar_url = f"/{rel}" if rel else None
+        elif identity.is_unidentified:
+            crop = resolve_unnamed_cover_crop_path(
+                identity.slug, galleries_data, source_path, people_cfg
+            )
+        if crop is not None:
+            rel = export_avatar(identity.slug, crop, output_path)
+            avatar_url = f"/{rel}" if rel else None
 
         person_context = {
             **base_context,
@@ -246,10 +252,18 @@ def generate_people_site(
 
     if published:
         index_hash = people_index_page_hash()
-        index_cards = sorted(published, key=lambda p: p.display_name.lower())
+        named_identities = sorted(
+            (p for p in published if not p.is_unidentified),
+            key=lambda p: p.display_name.lower(),
+        )
+        unidentified_identities = sorted(
+            (p for p in published if p.is_unidentified),
+            key=lambda p: p.display_name.lower(),
+        )
         index_context = {
             **base_context,
-            'identities': index_cards,
+            'identities': named_identities,
+            'unidentified_identities': unidentified_identities,
             'page_title': people_cfg.nav_label,
         }
         index_template = env.get_template('people_index.html.jinja')
