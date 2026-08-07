@@ -10,6 +10,7 @@ from pathlib import Path
 from rich.console import Console
 
 from gengallery import __version__
+from gengallery.commands import describe as cmd_describe
 from gengallery.commands import faces as cmd_faces
 from gengallery.commands import init as cmd_init
 from gengallery.commands import people as cmd_people
@@ -18,6 +19,7 @@ from gengallery.commands import serve as cmd_serve
 from gengallery.commands import update as cmd_update
 from gengallery.constants import (
     CLI_APP_NAME,
+    CMD_DESCRIBE,
     CMD_FACES,
     CMD_FACES_ASSIGN,
     CMD_FACES_LIST_UNNAMED,
@@ -143,8 +145,42 @@ def build_parser() -> argparse.ArgumentParser:
 
     _add_faces_parser(subparsers)
     _add_people_parser(subparsers)
+    _add_describe_parser(subparsers)
 
     return parser
+
+
+def _add_describe_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    """Register the 'describe' command."""
+    describe_parser = subparsers.add_parser(
+        CMD_DESCRIBE,
+        help="Fill image sidecar YAML with vision LLM titles, captions, and tags.",
+        description=(
+            "Call a configured Ollama or OpenRouter vision model to write title, caption, "
+            "and tags into image sidecar YAML files. Fill empty fields by default; use "
+            "--force to overwrite. Never modifies person:* tags. Run after face labeling "
+            "(optional) and before gengallery update."
+        ),
+    )
+    describe_parser.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        metavar="PROJECT",
+        help="Project directory (default: current working directory).",
+    )
+    describe_parser.add_argument(
+        "--gallery",
+        metavar="GALLERY_ID",
+        default=None,
+        help="Limit to a single gallery directory name under source_path.",
+    )
+    describe_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite existing title, caption, and non-person tags.",
+    )
+    describe_parser.set_defaults(handler=cmd_describe.run)
 
 
 def _add_faces_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -349,6 +385,10 @@ def dispatch(args: argparse.Namespace, *, cwd: Path | None = None) -> int:
         handler = args.handler
         return handler(project_root, args)
     if args.command == CMD_PEOPLE:
+        validate_existing_project_for_update(project_root)
+        handler = args.handler
+        return handler(project_root, args)
+    if args.command == CMD_DESCRIBE:
         validate_existing_project_for_update(project_root)
         handler = args.handler
         return handler(project_root, args)

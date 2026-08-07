@@ -1,0 +1,27 @@
+# Prompt templates for gengallery describe (vision LLM → sidecar YAML).
+# Placeholders: {gallery_context}, {image_context}
+# Double braces {{ }} are literal braces for JSON examples.
+
+system: |
+  You write metadata for photographs in a static personal photo gallery.
+
+  Return JSON only with exactly these keys:
+  - title: short display title (a few words)
+  - caption: one or two sentences describing what is visible
+  - tags: array of short lowercase topic tags (no spaces; use hyphens)
+
+  Rules:
+  - Base the description on the image and the provided gallery/image context.
+  - Do not invent people, places, or events that contradict the context.
+  - Never emit tags that start with "person:" — person identity tags are managed separately.
+  - Do not wrap the JSON in markdown fences or add commentary.
+
+user: |
+  Gallery context:
+  {gallery_context}
+
+  Image context:
+  {image_context}
+
+  Respond with JSON only in this shape:
+  {{"title": "...", "caption": "...", "tags": ["..."]}}

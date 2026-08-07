@@ -76,7 +76,7 @@ This project uses `uv` as the Python dependency manager.
 
 ### Path argument (all commands)
 
-For `gengallery init`, `update`, `serve`, and `push ssh`, the optional project path works as follows:
+For `gengallery init`, `update`, `serve`, `push ssh`, `faces`, `people`, and `describe`, the optional project path works as follows:
 
 - **Omitted** — project root is the **current working directory**.
 - **Relative** — resolved against the current working directory (e.g. `gengallery update ./my-site`).
@@ -100,7 +100,7 @@ gengallery serve ../other-site --port 8000
 ### Day-to-day workflow
 
 1. Create a folder in `galleries` (recommended format: YYYYMMDD), and add a `gallery.yaml`.
-2. Add your images and optional image metadata YAML files.
+2. Add your images and optional image metadata YAML files (or use **`gengallery describe`** — see [Auto-describe](#auto-describe-llm-captions)).
 3. **Videos (optional):** Install `ffmpeg` and `ffprobe` on your PATH. Put `.mp4`, `.mov`, or `.m4v` files in the gallery folder next to your photos (same directory as `gallery.yaml`). They are transcoded to H.264/AAC (max **120s** trim, **3 Mbps** at 720p-tier height / **5 Mbps** at 1080p-tier) plus a grid thumbnail; playback files are written under `export/.../galleries/<id>/video/`. Optional sidecar YAML next to each clip (e.g. `clip.yaml`) can set `title`, `caption`, and `tags`, same idea as photos.
 4. Run **`gengallery update`** from the project root (or pass `[path]`). This runs the full pipeline—images, **face detection and labeling**, videos, gallery aggregation, and site generation—equivalent to the former `refresh.py` with **`--all`**. Per-gallery-only refresh is **not** exposed as a CLI subcommand in this release.
 5. Run **`gengallery serve`** to preview the built site. The server binds to **127.0.0.1** only, default port **8000** (override with `--port`). There is **no** live reload; it is Python’s `SimpleHTTPRequestHandler` serving `output_path/public_html`.
@@ -195,6 +195,74 @@ Each image can have an optional YAML metadata file (same name as image with .yam
 - `tags`: List of tags for the image (optional)
 
 When face labeling is in use, the pipeline **manages** `person:{slug}` tags in sidecar YAML automatically (see [Face detection and identity labeling](#face-detection-and-identity-labeling)). Other tags you set by hand are left unchanged.
+
+### Auto-describe (LLM captions)
+
+**`gengallery describe`** fills empty image sidecar `title`, `caption`, and `tags` using a vision model. It is a **separate command** — not part of `gengallery update`. Images only (not videos).
+
+#### Workflow
+
+```bash
+# Optional: label faces first so known names can appear in the prompt
+gengallery update          # detect faces at least once
+gengallery faces assign …  # name people as needed
+
+gengallery describe        # write sidecar YAML next to images
+gengallery update          # rebuild site from updated sidecars
+```
+
+#### Config
+
+Add an `auto_describe` section to `config.yaml`. Pick **one** provider.
+
+**Ollama** (local). Default model: `gemma4:12b-mlx`.
+
+```yaml
+auto_describe:
+  provider: ollama
+  # model: gemma4:12b-mlx   # optional override
+  ollama:
+    base_url: http://localhost:11434
+```
+
+**OpenRouter** (cloud). Default model: `google/gemma-4-26b-a4b-it`.
+
+```yaml
+auto_describe:
+  provider: openrouter
+  # model: google/gemma-4-26b-a4b-it   # optional override
+```
+
+Set the API key in the environment (not in YAML):
+
+```bash
+export OPENROUTER_API_KEY=sk-or-...
+```
+
+Use a **vision-capable** model for either provider.
+
+#### CLI
+
+```bash
+gengallery describe
+gengallery describe /path/to/project
+gengallery describe --gallery 20240715   # one gallery folder under source_path
+gengallery describe --force              # overwrite existing title/caption/non-person tags
+```
+
+| Flag | Effect |
+|------|--------|
+| *(none)* | Fill empty `title`, `caption`, and `tags` only |
+| `--force` | Overwrite those fields; keep existing `person:*` tags |
+| `--gallery ID` | Limit to one gallery directory name |
+
+#### Rules
+
+- Empty fields are filled by default; non-empty fields are left alone unless `--force`.
+- `person:*` tags are never written or removed (model tags with that prefix are discarded). Face sync still owns those tags.
+- Prompt templates ship in the package at `assets/auto_describe/prompt.yaml`.
+- Prompt context includes gallery title, description, location, date/display_date, tags, content markdown, filename, EXIF (when present), and known person display names (when face detections exist).
+- If export metadata JSON already exists (you described after a prior build), title/caption/tags are synced into it. Prefer describe **before** update for a clean first pass.
 
 The system will automatically extract and store EXIF data including:
 - Camera make and model

@@ -25,6 +25,8 @@ CMD_PEOPLE = "people"
 CMD_PEOPLE_LIST = "list"
 CMD_PEOPLE_PREVIEW = "preview"
 
+CMD_DESCRIBE = "describe"
+
 # Push provider identifiers (extensible; only ssh is registered in this release)
 PUSH_PROVIDER_SSH = "ssh"
 
@@ -134,3 +136,29 @@ OMIT_UNNAMED = "unnamed"
 OMIT_BLACKLISTED = "blacklisted"
 OMIT_NOT_WHITELISTED = "not_whitelisted"
 OMIT_NO_PUBLIC_PHOTOS = "no_public_photos"
+
+# Auto-describe (CLI: gengallery describe)
+CONFIG_AUTO_DESCRIBE_SECTION = "auto_describe"
+CONFIG_AUTO_DESCRIBE_PROVIDER = "provider"
+CONFIG_AUTO_DESCRIBE_MODEL = "model"
+CONFIG_AUTO_DESCRIBE_OLLAMA = "ollama"
+CONFIG_AUTO_DESCRIBE_OLLAMA_BASE_URL = "base_url"
+
+AUTO_DESCRIBE_PROVIDER_OLLAMA = "ollama"
+AUTO_DESCRIBE_PROVIDER_OPENROUTER = "openrouter"
+
+AUTO_DESCRIBE_DEFAULT_OLLAMA_MODEL = "gemma4:12b-mlx"
+AUTO_DESCRIBE_DEFAULT_OPENROUTER_MODEL = "google/gemma-4-26b-a4b-it"
+AUTO_DESCRIBE_DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
+
+ENV_OPENROUTER_API_KEY = "OPENROUTER_API_KEY"
+AUTO_DESCRIBE_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+AUTO_DESCRIBE_HTTP_TIMEOUT_SECONDS = 120.0
+AUTO_DESCRIBE_MAX_EDGE_PX = 1024
+AUTO_DESCRIBE_JPEG_QUALITY = 85
+
+AUTO_DESCRIBE_ASSETS_SUBDIR = "auto_describe"
+AUTO_DESCRIBE_PROMPT_FILENAME = "prompt.yaml"
+
+PROGRESS_STAGE_AUTO_DESCRIBE = "Auto Describe"

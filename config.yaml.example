@@ -20,6 +20,22 @@ aws:
     bucket_name: XXX
   cloudfront:
     distribution_id: XXX
+# Optional: gengallery describe (vision LLM → image sidecar title/caption/tags).
+# Not used by update/serve/push. Run: gengallery describe  then  gengallery update
+#
+# Ollama (local). Default model: gemma4:12b-mlx
+# auto_describe:
+#   provider: ollama
+#   # model: gemma4:12b-mlx
+#   ollama:
+#     base_url: http://localhost:11434
+#
+# OpenRouter (cloud). Default model: google/gemma-4-26b-a4b-it
+# Requires env: OPENROUTER_API_KEY
+# auto_describe:
+#   provider: openrouter
+#   # model: google/gemma-4-26b-a4b-it
+#
 # Optional: dedicated person gallery pages (requires face pipeline). Default off.
 # people_galleries:
 #   enabled: false
