@@ -9,6 +9,7 @@ import yaml
 
 from gengallery.constants import (
     AUTO_DESCRIBE_ASSETS_SUBDIR,
+    AUTO_DESCRIBE_EXTRA_GUIDANCE_HEADING,
     AUTO_DESCRIBE_PROMPT_FILENAME,
 )
 from gengallery.errors import CliUserError
@@ -24,6 +25,20 @@ class DescribePrompt:
 
 
 _prompt_cache: DescribePrompt | None = None
+
+_REQUIRED_USER_PLACEHOLDERS = (
+    "{gallery_context}",
+    "{image_context}",
+    "{extra_guidance}",
+)
+
+
+def format_extra_guidance(prompt: str | None) -> str:
+    """Build the optional extra-guidance block, or empty string when omitted."""
+    if prompt is None or not str(prompt).strip():
+        return ""
+    text = str(prompt).strip()
+    return f"{AUTO_DESCRIBE_EXTRA_GUIDANCE_HEADING}:\n{text}\n"
 
 
 def load_describe_prompt() -> DescribePrompt:
@@ -57,6 +72,11 @@ def load_describe_prompt() -> DescribePrompt:
         raise CliUserError(f"{AUTO_DESCRIBE_PROMPT_FILENAME} requires non-empty 'system'.")
     if not isinstance(user, str) or not user.strip():
         raise CliUserError(f"{AUTO_DESCRIBE_PROMPT_FILENAME} requires non-empty 'user'.")
+    for placeholder in _REQUIRED_USER_PLACEHOLDERS:
+        if placeholder not in user:
+            raise CliUserError(
+                f"{AUTO_DESCRIBE_PROMPT_FILENAME} user template missing {placeholder}."
+            )
 
     _prompt_cache = DescribePrompt(system=system, user=user)
     return _prompt_cache

@@ -14,6 +14,7 @@ from rich.console import Console
 from gengallery.constants import (
     AUTO_DESCRIBE_DEFAULT_OLLAMA_MODEL,
     AUTO_DESCRIBE_DEFAULT_OPENROUTER_MODEL,
+    AUTO_DESCRIBE_EXTRA_GUIDANCE_HEADING,
     AUTO_DESCRIBE_PROVIDER_OLLAMA,
     AUTO_DESCRIBE_PROVIDER_OPENROUTER,
     CMD_DESCRIBE,
@@ -29,6 +30,7 @@ from gengallery.services.auto_describe import (
     encode_image_jpeg_b64,
     field_is_empty,
     filter_non_person_tags,
+    format_extra_guidance,
     load_describe_prompt,
     merge_describe_into_sidecar,
     needs_describe,
@@ -142,6 +144,20 @@ def test_load_describe_prompt_from_package() -> None:
     assert "JSON" in prompt.system or "json" in prompt.system.lower()
     assert "{gallery_context}" in prompt.user
     assert "{image_context}" in prompt.user
+    assert "{extra_guidance}" in prompt.user
+
+
+def test_format_extra_guidance_omits_when_empty() -> None:
+    assert format_extra_guidance(None) == ""
+    assert format_extra_guidance("") == ""
+    assert format_extra_guidance("   ") == ""
+
+
+def test_format_extra_guidance_includes_heading() -> None:
+    block = format_extra_guidance("  Focus on architecture.  ")
+    assert block.startswith(f"{AUTO_DESCRIBE_EXTRA_GUIDANCE_HEADING}:")
+    assert "Focus on architecture." in block
+    assert "Additional guidance" in block
 
 
 def test_parse_describe_json_strips_fences() -> None:
@@ -217,6 +233,7 @@ def test_run_describe_writes_sidecar(tmp_path: Path) -> None:
             assert "Demo" in user
             assert "Hello" in user
             assert "waves.jpg" in user
+            assert AUTO_DESCRIBE_EXTRA_GUIDANCE_HEADING not in user
             assert system
             assert image_jpeg_b64
             return DescribeLlmResult(
@@ -245,6 +262,34 @@ def test_run_describe_writes_sidecar(tmp_path: Path) -> None:
     assert synced["title"] == "Waves"
     assert synced["caption"] == "Ocean view"
     assert synced["tags"] == ["ocean"]
+
+
+def test_run_describe_includes_extra_prompt(tmp_path: Path) -> None:
+    galleries = tmp_path / "galleries"
+    gal = galleries / "demo"
+    gal.mkdir(parents=True)
+    (gal / "gallery.yaml").write_text("title: Demo\n", encoding="utf-8")
+    Image.new("RGB", (32, 32), color=(1, 2, 3)).save(gal / "waves.jpg", format="JPEG")
+
+    class FakeProvider:
+        def describe(self, *, system: str, user: str, image_jpeg_b64: str) -> DescribeLlmResult:
+            assert AUTO_DESCRIBE_EXTRA_GUIDANCE_HEADING in user
+            assert "Emphasize architecture" in user
+            return DescribeLlmResult(title="T", caption="C", tags=["a"])
+
+    config = {
+        "source_path": str(galleries),
+        "output_path": str(tmp_path / "export"),
+        "auto_describe": {"provider": "ollama"},
+    }
+    result = run_describe(
+        tmp_path,
+        config,
+        extra_prompt="Emphasize architecture",
+        provider=FakeProvider(),  # type: ignore[arg-type]
+        console=_quiet_console(),
+    )
+    assert result.written == 1
 
 
 def test_run_describe_skips_when_full(tmp_path: Path) -> None:
@@ -283,10 +328,13 @@ def test_cli_describe_parser() -> None:
     from gengallery.cli import parse_args
     from gengallery.commands import describe as cmd_describe
 
-    args = parse_args(["describe", "--force", "--gallery", "trip"])
+    args = parse_args(
+        ["describe", "--force", "--gallery", "trip", "--prompt", "Keep it short"]
+    )
     assert args.handler is cmd_describe.run
     assert args.force is True
     assert args.gallery == "trip"
+    assert args.prompt == "Keep it short"
     assert args.command == CMD_DESCRIBE
 
 

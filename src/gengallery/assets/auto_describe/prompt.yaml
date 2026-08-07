@@ -1,5 +1,6 @@
 # Prompt templates for gengallery describe (vision LLM → sidecar YAML).
-# Placeholders: {gallery_context}, {image_context}
+# Placeholders: {gallery_context}, {image_context}, {extra_guidance}
+# {extra_guidance} is empty when --prompt is omitted (no extra section).
 # Double braces {{ }} are literal braces for JSON examples.
 
 system: |
@@ -12,6 +13,7 @@ system: |
 
   Rules:
   - Base the description on the image and the provided gallery/image context.
+  - Follow any additional guidance when provided.
   - Do not invent people, places, or events that contradict the context.
   - Never emit tags that start with "person:" — person identity tags are managed separately.
   - Do not wrap the JSON in markdown fences or add commentary.
@@ -22,6 +24,6 @@ user: |
 
   Image context:
   {image_context}
-
+  {extra_guidance}
   Respond with JSON only in this shape:
   {{"title": "...", "caption": "...", "tags": ["..."]}}

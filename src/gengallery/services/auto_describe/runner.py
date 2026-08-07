@@ -30,7 +30,7 @@ from gengallery.services.auto_describe.merge import (
     merge_describe_into_sidecar,
     needs_describe,
 )
-from gengallery.services.auto_describe.prompt import load_describe_prompt
+from gengallery.services.auto_describe.prompt import format_extra_guidance, load_describe_prompt
 from gengallery.services.auto_describe.providers import (
     VisionDescribeProvider,
     build_provider,
@@ -284,6 +284,7 @@ def _describe_one_image(
     store: IdentityStore,
     prompt_system: str,
     prompt_user_template: str,
+    extra_guidance: str,
     llm: VisionDescribeProvider,
     force: bool,
     auto_tag_prefix: str,
@@ -305,6 +306,7 @@ def _describe_one_image(
             exif_summary=exif_summary,
             people=people,
         ),
+        extra_guidance=extra_guidance,
     )
     llm_result = llm.describe(
         system=prompt_system,
@@ -328,6 +330,7 @@ def run_describe(
     *,
     force: bool = False,
     gallery_filter: str | None = None,
+    extra_prompt: str | None = None,
     provider: VisionDescribeProvider | None = None,
     console: Console | None = None,
 ) -> AutoDescribeResult:
@@ -341,6 +344,7 @@ def run_describe(
         openrouter_api_key=os.environ.get(ENV_OPENROUTER_API_KEY),
     )
     prompt = load_describe_prompt()
+    extra_guidance = format_extra_guidance(extra_prompt)
     auto_tag_prefix = config.get("faces", {}).get(
         "auto_tag_prefix", FACE_DEFAULT_AUTO_TAG_PREFIX
     )
@@ -377,6 +381,7 @@ def run_describe(
                     store=store,
                     prompt_system=prompt.system,
                     prompt_user_template=prompt.user,
+                    extra_guidance=extra_guidance,
                     llm=llm,
                     force=force,
                     auto_tag_prefix=auto_tag_prefix,

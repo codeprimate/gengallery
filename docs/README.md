@@ -248,6 +248,7 @@ gengallery describe
 gengallery describe /path/to/project
 gengallery describe --gallery 20240715   # one gallery folder under source_path
 gengallery describe --force              # overwrite existing title/caption/non-person tags
+gengallery describe --prompt "Emphasize architecture; keep captions short."
 ```
 
 | Flag | Effect |
@@ -255,6 +256,7 @@ gengallery describe --force              # overwrite existing title/caption/non-
 | *(none)* | Fill empty `title`, `caption`, and `tags` only |
 | `--force` | Overwrite those fields; keep existing `person:*` tags |
 | `--gallery ID` | Limit to one gallery directory name |
+| `--prompt TEXT` | Extra guidance for the model on every image in this run (omitted from the prompt when not set) |
 
 #### Rules
 

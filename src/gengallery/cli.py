@@ -180,6 +180,12 @@ def _add_describe_parser(subparsers: argparse._SubParsersAction) -> None:  # typ
         action="store_true",
         help="Overwrite existing title, caption, and non-person tags.",
     )
+    describe_parser.add_argument(
+        "--prompt",
+        metavar="TEXT",
+        default=None,
+        help="Optional extra guidance for the vision model (all images in this run).",
+    )
     describe_parser.set_defaults(handler=cmd_describe.run)
 
 

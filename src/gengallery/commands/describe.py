@@ -32,11 +32,13 @@ def run(project_root: Path, args: argparse.Namespace) -> int:
 
     force = bool(getattr(args, "force", False))
     gallery = getattr(args, "gallery", None)
+    extra_prompt = getattr(args, "prompt", None)
 
     _CONSOLE.print()
     _CONSOLE.print(
         f"[bold cyan]Auto-describe[/]  provider={desc_cfg.provider}  model={desc_cfg.model}"
         + ("  [yellow]--force[/]" if force else "")
+        + ("  [yellow]--prompt[/]" if extra_prompt and str(extra_prompt).strip() else "")
     )
 
     os.chdir(project_root)
@@ -45,6 +47,7 @@ def run(project_root: Path, args: argparse.Namespace) -> int:
         config,
         force=force,
         gallery_filter=gallery,
+        extra_prompt=extra_prompt,
         provider=provider,
         console=_CONSOLE,
     )

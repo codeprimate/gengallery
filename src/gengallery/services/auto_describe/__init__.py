@@ -14,6 +14,7 @@ from gengallery.services.auto_describe.merge import (
 )
 from gengallery.services.auto_describe.prompt import (
     DescribePrompt,
+    format_extra_guidance,
     load_describe_prompt,
     reset_prompt_cache_for_tests,
 )
@@ -47,6 +48,7 @@ __all__ = [
     "encode_image_jpeg_b64",
     "field_is_empty",
     "filter_non_person_tags",
+    "format_extra_guidance",
     "load_describe_prompt",
     "merge_describe_into_sidecar",
     "needs_describe",
